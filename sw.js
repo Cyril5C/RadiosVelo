@@ -1,4 +1,4 @@
-const CACHE = 'radiosvelo-v22';
+const CACHE = 'radiosvelo-v23';
 const SHELL = [
   './',
   'index.html',

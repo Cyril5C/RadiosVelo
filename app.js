@@ -53,6 +53,10 @@ let retryDelay = RETRY_MIN;
 // Dernier moment où le flux a réellement avancé (ou où une connexion a été lancée)
 let lastProgress = 0;
 let lastTime = 0;
+let holding = false;
+let holdTimer = null;
+// Durée max d'une pause « muette » (le flux continue de télécharger)
+const HOLD_MS = 10 * 60 * 1000;
 let switching = false;
 let editing = false;
 // Aucune radio n'est mise en avant tant qu'on n'en a pas touché une (ou que la lecture n'a pas démarré)
@@ -221,7 +225,16 @@ function load(station) {
 
 async function play(station = current, auto = false, force = false) {
   if (!auto) started = true;
+  const wasHolding = holding && !audio.paused && !audio.error;
+  stopHold();
   wantPlaying = true;
+  // Pause « muette » : le flux a continué au direct, il suffit de remettre le son
+  if (wasHolding && !force && station === current) {
+    retryDelay = RETRY_MIN;
+    lastProgress = Date.now();
+    setStatus('En direct', 'live');
+    return;
+  }
   // Reprise après une pause : on relance d'abord l'élément tel quel. Écran
   // verrouillé, l'iPhone refuse de démarrer un média dont on vient de changer
   // la source, mais accepte de reprendre celui qui était en pause.
@@ -253,17 +266,34 @@ async function play(station = current, auto = false, force = false) {
   }
 }
 
-function pause() {
+function pause(full = false) {
   wantPlaying = false;
   clearTimeout(retryTimer);
   retryTimer = null;
   keepAlive(false);
-  // On garde la source : la vider coupe la session audio et, écran verrouillé,
-  // l'iPhone suspend l'app, qui ne reçoit plus le « play » des écouteurs.
-  // La reprise recharge de toute façon le direct (voir play()).
-  audio.pause();
+  stopHold();
+  if (!full && !audio.paused && !audio.error) {
+    // Écran verrouillé, un lecteur réellement en pause laisse l'iPhone endormir
+    // l'app, qui ne reçoit alors plus le « play » des écouteurs. On coupe donc
+    // juste le son, et on n'arrête vraiment la lecture qu'au bout de HOLD_MS.
+    holding = true;
+    audio.muted = true;
+    holdTimer = setTimeout(() => {
+      stopHold();
+      audio.pause();
+    }, HOLD_MS);
+  } else {
+    audio.pause();
+  }
   updateUI();
   setStatus('En pause');
+}
+
+function stopHold() {
+  clearTimeout(holdTimer);
+  holdTimer = null;
+  holding = false;
+  audio.muted = false;
 }
 
 // Nouvelle connexion au flux, même si l'élément audio croit encore lire
@@ -352,6 +382,7 @@ function step(delta) {
 }
 
 audio.addEventListener('playing', () => {
+  if (holding) return;
   started = true;
   switching = false;
   retryDelay = RETRY_MIN;
@@ -417,9 +448,12 @@ resetBtn.addEventListener('click', () => {
 
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler('play', () => play());
-  ms.setActionHandler('pause', pause);
-  ms.setActionHandler('stop', pause);
+  // Pendant une pause muette, l'iPhone croit la lecture en cours et peut
+  // envoyer « pause » au lieu de « play » : chaque commande bascule donc l'état.
+  const toggle = () => (wantPlaying ? pause() : play());
+  ms.setActionHandler('play', toggle);
+  ms.setActionHandler('pause', toggle);
+  ms.setActionHandler('stop', () => pause(true));
   ms.setActionHandler('nexttrack', () => step(1));
   ms.setActionHandler('previoustrack', () => step(-1));
 }
