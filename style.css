@@ -176,3 +176,10 @@ svg[hidden] { display: none; }
   cursor: pointer;
 }
 .cover-tools:has(#cover-reset[hidden]) .cover-preview { grid-row: auto; }
+.version {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  opacity: 0.6;
+}

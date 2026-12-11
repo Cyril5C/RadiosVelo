@@ -462,5 +462,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js');
 }
 
+document.getElementById('version').textContent = `Radios Vélo ${VERSION}`;
 render();
 play(current, true);

@@ -1,9 +1,11 @@
-const CACHE = 'radiosvelo-v23';
+importScripts('version.js');
+const CACHE = `radiosvelo-${VERSION}`;
 const SHELL = [
   './',
   'index.html',
   'style.css',
   'app.js',
+  'version.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
