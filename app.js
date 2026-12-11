@@ -57,7 +57,8 @@ let holding = false;
 let holdTimer = null;
 // Durée max d'une pause « silencieuse » (fichier local joué en boucle)
 const HOLD_MS = 10 * 60 * 1000;
-const SILENCE = 'silence.wav';
+// 10 min : iOS ne garde « en cours de lecture » que les médias assez longs
+const SILENCE = 'silence.m4a';
 let switching = false;
 let editing = false;
 // Aucune radio n'est mise en avant tant qu'on n'en a pas touché une (ou que la lecture n'a pas démarré)
