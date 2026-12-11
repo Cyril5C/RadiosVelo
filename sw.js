@@ -6,6 +6,7 @@ const SHELL = [
   'style.css',
   'app.js',
   'version.js',
+  'silence.wav',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
