@@ -38,6 +38,8 @@ const grid = document.getElementById('grid');
 const editBtn = document.getElementById('edit');
 const resetBtn = document.getElementById('reset');
 const coverTools = document.getElementById('cover-tools');
+const holdTool = document.getElementById('hold-tool');
+const holdSelect = document.getElementById('hold-select');
 const coverInput = document.getElementById('cover-input');
 const coverPreview = document.getElementById('cover-preview');
 const coverResetBtn = document.getElementById('cover-reset');
@@ -55,9 +57,12 @@ let lastProgress = 0;
 let lastTime = 0;
 let holding = false;
 let holdTimer = null;
-// Durée max d'une pause « silencieuse » (fichier local joué en boucle)
-const HOLD_MS = 10 * 60 * 1000;
-// 10 min : iOS ne garde « en cours de lecture » que les médias assez longs
+// Durée max d'une pause « silencieuse », réglable (minutes)
+const HOLD_KEY = 'radiosvelo-hold';
+const HOLD_STEPS = [10, 20, 30, 40, 50, 60];
+let holdMinutes = loadHold();
+// Fichier de 10 min joué en boucle : iOS ne garde « en cours de lecture »
+// que les médias assez longs (un silence de 2 s ne suffisait pas)
 const SILENCE = 'silence.m4a';
 let switching = false;
 let editing = false;
@@ -91,6 +96,22 @@ function loadOrder() {
 function saveOrder() {
   try {
     localStorage.setItem(ORDER_KEY, JSON.stringify(order.map((s) => s.id)));
+  } catch {}
+}
+
+// Durée de la pause silencieuse : valeur enregistrée si elle fait partie des paliers
+function loadHold() {
+  let n = NaN;
+  try {
+    n = Number(localStorage.getItem(HOLD_KEY));
+  } catch {}
+  return HOLD_STEPS.includes(n) ? n : HOLD_STEPS[0];
+}
+
+function saveHold(minutes) {
+  holdMinutes = minutes;
+  try {
+    localStorage.setItem(HOLD_KEY, String(minutes));
   } catch {}
 }
 
@@ -184,6 +205,8 @@ function render() {
   editBtn.classList.toggle('primary', editing);
   resetBtn.hidden = !editing;
   coverTools.hidden = !editing;
+  holdTool.hidden = !editing;
+  holdSelect.value = String(holdMinutes);
   coverPreview.src = cover || DEFAULT_COVER;
   coverResetBtn.hidden = !cover;
   updateUI();
@@ -273,7 +296,7 @@ function pause(full = false) {
     // l'app, qui ne reçoit alors plus le « play » des écouteurs. Couper le son
     // ne suffit pas : un lecteur muet n'est plus « en cours de lecture » pour
     // iOS, qui envoie alors le play à une autre app (Podcasts…). On joue donc
-    // un vrai silence en boucle, et on n'arrête la lecture qu'au bout de HOLD_MS.
+    // un vrai silence en boucle, et on n'arrête la lecture qu'au bout du délai réglé.
     holding = true;
     switching = true;
     audio.loop = true;
@@ -282,7 +305,7 @@ function pause(full = false) {
     holdTimer = setTimeout(() => {
       stopHold();
       audio.pause();
-    }, HOLD_MS);
+    }, holdMinutes * 60 * 1000);
   } else {
     audio.pause();
   }
@@ -444,6 +467,8 @@ coverInput.addEventListener('change', async () => {
   }
 });
 coverResetBtn.addEventListener('click', () => setCover(null));
+holdSelect.innerHTML = HOLD_STEPS.map((m) => `<option value="${m}">${m} min</option>`).join('');
+holdSelect.addEventListener('change', () => saveHold(Number(holdSelect.value)));
 resetBtn.addEventListener('click', () => {
   order = [...STATIONS];
   saveOrder();
