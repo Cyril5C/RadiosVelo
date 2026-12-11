@@ -222,12 +222,25 @@ function load(station) {
 async function play(station = current, auto = false, force = false) {
   if (!auto) started = true;
   wantPlaying = true;
-  // Toujours repartir du direct, jamais d'un tampon en différé
-  if (force || station !== current || audio.paused || audio.error) load(station);
+  // Reprise après une pause : on relance d'abord l'élément tel quel. Écran
+  // verrouillé, l'iPhone refuse de démarrer un média dont on vient de changer
+  // la source, mais accepte de reprendre celui qui était en pause.
+  const resume = !force && station === current && audio.paused && !audio.error && !!audio.currentSrc;
+  // Sinon, toujours repartir du direct, jamais d'un tampon en différé
+  if (!resume && (force || station !== current || audio.paused || audio.error)) load(station);
+  if (resume) {
+    lastProgress = Date.now();
+    lastTime = audio.currentTime;
+  }
   updateUI();
   setStatus('Connexion…');
   try {
     await audio.play();
+    // La lecture a repris (session audio réactivée) : on rebascule sur le direct
+    if (resume && wantPlaying && current === station) {
+      load(station);
+      await audio.play();
+    }
   } catch (err) {
     switching = false;
     if (err.name === 'NotAllowedError') {
@@ -301,8 +314,16 @@ function keepAlive(on) {
     } else if (!on && silence) {
       silence.stop();
       silence = null;
+      idleAudioContext();
     }
   } catch {}
+}
+
+// Un contexte Web Audio laissé actif fait passer la page pour un simple son
+// d'ambiance aux yeux d'iOS : en pause, l'écran verrouillé et les écouteurs
+// ne lui envoient alors plus « play ». On le suspend dès qu'il ne sert plus.
+function idleAudioContext() {
+  if (beepCtx && !silence && beepCtx.state === 'running') beepCtx.suspend().catch(() => {});
 }
 
 // Petit bip de confirmation au toucher (Web Audio, aucun fichier à charger)
@@ -319,6 +340,7 @@ function beep() {
     gain.gain.exponentialRampToValueAtTime(0.25, t + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
     osc.connect(gain).connect(beepCtx.destination);
+    osc.onended = idleAudioContext;
     osc.start(t);
     osc.stop(t + 0.09);
   } catch {}
